@@ -1,55 +1,130 @@
 # alphafold3-from-fasta
 
-Run AlphaFold 3 on a Slurm cluster by giving it FASTA files. No JSON, no job scripts, no choosing GPUs.
+Predict the structure of a protein or a complex with AlphaFold 3 on the Harvard FASRC cluster, starting from a FASTA file. **You do not need any cluster experience.** One command books the computers, runs AlphaFold 3 and emails you when the results are ready:
 
 ```bash
 af3 my_complex.fasta
 ```
 
-That one command does three things:
-- **Search (CPU):** it runs the MSA/template search on CPU nodes.
-- **Predict (GPU):** it predicts the structure on a GPU big enough for the input.
-- **Report:** it emails you when the results are ready.
+Behind that one command:
+- **Sequence search (ordinary CPUs):** for each protein it collects related sequences (the MSA). Each protein is searched only once; later predictions that contain the same protein reuse the result.
+- **Prediction (GPU):** it runs AlphaFold 3 on a graphics card big enough for your input.
+- **Report:** it collects the scores of all predictions in one table and sends you one email.
 
-It is built and tested on Harvard FASRC (Cannon). Every cluster-specific setting lives in one config file, so it can be moved to other clusters ([docs/ADAPTING_TO_YOUR_CLUSTER.md](docs/ADAPTING_TO_YOUR_CLUSTER.md)).
+Built and tested on Harvard FASRC (Cannon). On another Slurm cluster, one config file needs changing ([docs/ADAPTING_TO_YOUR_CLUSTER.md](docs/ADAPTING_TO_YOUR_CLUSTER.md)).
 
 ---
 
-## For wet-lab users
+## For wet-lab users (no cluster experience needed)
 
-### One-time setup (2 minutes)
+### How the cluster works, in one minute
 
-Log in to the cluster. Without an SSH client: connect to the FASRC VPN, open <https://rcood.rc.fas.harvard.edu>, and start a shell from the *Clusters* menu. Then run:
+The cluster is a large group of shared computers. You do not run programs on it the way you do on your laptop. Instead you send a request for computer time, called a **job**. The job waits in a **queue** until a computer is free, then runs by itself. `af3` writes and sends these jobs for you.
 
-```bash
-git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
-~/af3/af3 setup
-```
+While the jobs run you can close your browser; they keep going. You get one email at the end.
 
-`setup` checks that the cluster has AlphaFold 3 and its databases. It then downloads **your own copy** of the AlphaFold 3 model weights (~1 GB) from Google, after you accept Google's non-commercial [terms of use](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md). Do not copy someone else's weights file: the terms require each user to get it from Google.
+Words you will see:
 
-### Run a prediction
+| word | meaning |
+|---|---|
+| terminal (shell) | the window where you type commands |
+| login node | the computer you land on when you log in. `af3` runs here for about a second; the real work runs on other computers |
+| job, queue | a request for computer time; the waiting line for it |
+| GPU | the graphics card AlphaFold 3 needs to predict a structure |
+| MSA | the search for related sequences that comes before the prediction; the slow step |
+| results folder | `af3_results`, created inside the folder you are in when you run `af3` |
 
-1. Write a FASTA file with every molecule you want **in the same model**, and upload it (the *Files* menu of the same web page works).
+### One-time setup (about 5 minutes)
+
+1. **Account.** You need a FASRC cluster account and the FASRC VPN. Both are requested on the FASRC website (<https://www.rc.fas.harvard.edu>); your PI approves the account.
+2. **Open a terminal in your browser.** Turn on the VPN, go to <https://rcood.rc.fas.harvard.edu>, open the *Clusters* menu and pick the shell. A window with a text prompt opens. (If you already use SSH, log in the usual way instead.)
+3. **Install.** Paste these two lines and press Enter:
+   ```bash
+   git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
+   ~/af3/af3 setup
+   ```
+   `setup` checks that the cluster has AlphaFold 3 and its databases. It then downloads **your own copy** of the AlphaFold 3 model weights (~1 GB) from Google: type `y` to accept Google's non-commercial [terms of use](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md). Each user must download their own copy; do not copy someone else's weights file.
+4. **Log out and back in** (close the shell tab and open a new one). From then on you can type just `af3`. Until then, type `~/af3/af3` instead.
+
+### Your first prediction, step by step
+
+1. **Make a folder for the project and go into it.** Each project folder gets its own results.
+   ```bash
+   mkdir -p ~/af3_projects/my_kinase
+   cd ~/af3_projects/my_kinase
+   ```
+2. **Write the FASTA file.** Put every molecule that should be **in the same model** into one file. Use a plain-text editor (Notepad, or TextEdit in plain-text mode; not Word) and save it as `my_complex.fasta`:
    ```
    >my_kinase
    MSEQVEKLLRVSETGAPHR...
    >its_partner
    MKKLLVTAAALLLA...
    ```
-2. Run it:
+   Upload it into the project folder with the *Files* menu of the same web page (*Home Directory* → `af3_projects` → `my_kinase` → *Upload*).
+3. **Check before you submit.** This shows what would run (size, which GPU, roughly how long) and submits nothing. If the file has a mistake, the message names the line.
    ```bash
-   ~/af3/af3 my_complex.fasta          # one prediction (one file = one model)
-   ~/af3/af3 *.fasta                   # several files = several predictions
-   ~/af3/af3 check my_complex.fasta    # only show what would happen; submits nothing
+   af3 check my_complex.fasta
    ```
-3. Follow along. You get **one email** when everything is finished.
+4. **Submit.** Afterwards you can close the browser.
    ```bash
-   ~/af3/af3 status                    # waiting / running / done / failed, per prediction
-   ~/af3/af3 cancel                    # changed your mind
+   af3 my_complex.fasta
    ```
+5. **Check progress whenever you like**, from the same project folder:
+   ```bash
+   cd ~/af3_projects/my_kinase
+   af3 status
+   ```
+   Each prediction shows as WAITING, RUNNING, DONE or FAILED, with details. Waiting a while is normal when the cluster is busy.
+6. **Get the results.** After the email, download `af3_results/best_models/` with the *Files* menu and open the `.cif` files in ChimeraX, PyMOL or <https://molstar.org/viewer>.
 
-Typical wall time is 30 min to 3 h. Most of it is the sequence search, which is skipped whenever the protein was searched before (next section).
+A prediction typically takes 30 min to 3 h from start to finish, most of it the sequence search.
+
+To try it out before writing your own file: `af3 check ~/af3/examples/01_monomer_ubiquitin.fasta`.
+
+Commands at a glance:
+
+| command | what it does |
+|---|---|
+| `cd FOLDER` | go into a folder (`cd ~` goes back to your home folder) |
+| `ls` | list the files in the current folder |
+| `af3 check FILE.fasta` | show what would run; submits nothing |
+| `af3 FILE.fasta` | submit one prediction (one file = one model) |
+| `af3 *.fasta` | submit every FASTA file in this folder, one prediction each |
+| `af3 status` | progress of the predictions in this folder |
+| `af3 cancel` | stop everything that is still waiting or running |
+| `af3 help` | all options |
+
+### What you get
+
+```
+af3_results/
+  summary.csv                one row per prediction, best first (opens in Excel)
+  HOW_TO_READ_RESULTS.txt    what pLDDT, pTM, ipTM and PAE mean, and their limits
+  best_models/NAME.cif       top-ranked model: open in ChimeraX / PyMOL / molstar.org
+  NAME/report.txt            scores per chain and chain pair, plus a plain-language verdict
+  NAME/pae.png               predicted aligned error map (chain boundaries drawn in)
+  NAME/...                   the complete AlphaFold 3 output (all 5 models)
+```
+
+Rules of thumb, from the AF3 documentation:
+- **ipTM > 0.8:** a confident interface.
+- **ipTM 0.6–0.8:** a grey zone.
+- **ipTM < 0.6:** probably wrong. This is **not** proof that the molecules do not bind.
+- **pLDDT < 50:** usually a disordered region.
+
+### Writing the FASTA file: other molecules, copies
+
+| you want | write |
+|---|---|
+| homodimer, trimer, … | `>my_protein copies=2` |
+| DNA (one strand / both strands) | `>dna\|name` / `>dsdna\|name` |
+| RNA | `>rna\|name` |
+| ligand by PDB code | `>ligand\|ATP` (sequence line optional) |
+| ligand by SMILES | `>smiles\|imatinib` + SMILES on the next line |
+| ion | `>ion\|MG copies=2` |
+| every sequence of a file as a separate prediction | `af3 --split many.fasta` |
+
+Full description: [docs/INPUT_FORMAT.md](docs/INPUT_FORMAT.md). Ready-made examples: [examples/](examples/) (on the cluster: `~/af3/examples/`).
 
 ### Same partners, new client: the search is not repeated
 
@@ -58,9 +133,9 @@ The sequence search (MSA) is the slow step, and its result depends only on the p
 Example: [examples/08_msa_reuse_cct/](examples/08_msa_reuse_cct/) has two files with the same human CCT/TRiC ring (CCT1–CCT8) and a different client in each (TUBB8, ARMC6).
 
 ```bash
-af3 check examples/08_msa_reuse_cct/     # both predictions: the 8 CCT chains say "new search, done once for 2 predictions"
-af3 examples/08_msa_reuse_cct/cct_TUBB8.fasta     # or submit one file now ...
-af3 check examples/08_msa_reuse_cct/cct_ARMC6.fasta   # ... and later: CCT1-CCT8 "MSA: reuse", ARMC6 "MSA: new search"
+af3 check ~/af3/examples/08_msa_reuse_cct/     # both predictions: the 8 CCT chains say "new search, done once for 2 predictions"
+af3 ~/af3/examples/08_msa_reuse_cct/cct_TUBB8.fasta     # or submit one file now ...
+af3 check ~/af3/examples/08_msa_reuse_cct/cct_ARMC6.fasta   # ... and later: CCT1-CCT8 "MSA: reuse", ARMC6 "MSA: new search"
 ```
 
 For your own project, make one FASTA file per client with the shared records copied in unchanged. If you keep the shared part in one file, a shell loop can write them:
@@ -82,37 +157,25 @@ Good to know:
 - Only an **identical** sequence is reused. A tag, a mutation or different domain boundaries make it a new protein, which is searched again.
 - If an earlier batch is **still searching**, submit to the same results folder (the default `./af3_results`). The new predictions then wait for those searches instead of starting the same searches again.
 
-### Other molecules, copies, many predictions
+### When something goes wrong
 
-| you want | write |
+| you see | what to do |
 |---|---|
-| homodimer, trimer, … | `>my_protein copies=2` |
-| DNA (one strand / both strands) | `>dna\|name` / `>dsdna\|name` |
-| RNA | `>rna\|name` |
-| ligand by PDB code | `>ligand\|ATP` (sequence line optional) |
-| ligand by SMILES | `>smiles\|imatinib` + SMILES on the next line |
-| ion | `>ion\|MG copies=2` |
-| every sequence of a file as a separate prediction | `af3 --split many.fasta` |
+| `af3: command not found` | log out and back in after `setup`, or type `~/af3/af3` instead of `af3` |
+| `No AlphaFold 3 results folder at ...` | you are in a different folder. `cd` into the folder where you ran `af3` (`ls` shows `af3_results` there) |
+| `ERROR:` about your FASTA file | the message names the file and line; fix it and run the same command again |
+| `AlphaFold 3 weights are missing` | run `af3 setup` |
+| a prediction is FAILED | `af3 status` shows the reason; the logs are in `af3_results/_pipeline/logs/`. Send the project folder's path to whoever looks after `af3` in your lab |
+| a prediction is STOPPED (time limit, cluster maintenance) | run the same `af3` command again; finished parts are kept |
+| `Disk quota exceeded` | your home folder is full (see below) |
 
-Full description: [docs/INPUT_FORMAT.md](docs/INPUT_FORMAT.md). Ready-made examples: [examples/](examples/).
+Running the same command again is always safe: finished predictions are skipped, and queued ones are not submitted twice.
 
-### What you get
+### Good habits on a shared cluster
 
-```
-af3_results/
-  summary.csv                one row per prediction, best first (opens in Excel)
-  HOW_TO_READ_RESULTS.txt    what pLDDT, pTM, ipTM and PAE mean, and their limits
-  best_models/NAME.cif       top-ranked model: open in ChimeraX / PyMOL / molstar.org
-  NAME/report.txt            scores per chain and chain pair, plus a plain-language verdict
-  NAME/pae.png               predicted aligned error map (chain boundaries drawn in)
-  NAME/...                   the complete AlphaFold 3 output (all 5 models)
-```
-
-Rules of thumb, from the AF3 documentation:
-- **ipTM > 0.8:** a confident interface.
-- **ipTM 0.6–0.8:** a grey zone.
-- **ipTM < 0.6:** probably wrong. This is **not** proof that the molecules do not bind.
-- **pLDDT < 50:** usually a disordered region.
+- **Space:** your home folder holds about 100 GB in total. One prediction takes roughly 0.1 GB for a small complex and 1–2 GB for a large one (around 5000 residues). For many predictions, make the project folder in your lab's storage instead; ask your lab where that is.
+- **Sharing:** GPU time is shared within your lab. Before submitting dozens of large predictions, check with your lab.
+- **Cleaning up:** delete project folders you no longer need (*Files* menu → select → *Delete*).
 
 ---
 
