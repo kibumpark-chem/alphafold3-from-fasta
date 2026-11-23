@@ -1,0 +1,9 @@
+; Run with --split: every record becomes its own prediction (here: 3 monomers).
+; A ':' inside a sequence separates chains of the same prediction (ColabFold style),
+; so the last record is a heterodimer.
+>ubiquitin
+MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG
+>gcn4_zipper
+RMKQLEDKVEELLSKNYHLENEVARLKKLVGER
+>gcn4_zipper_dimer
+RMKQLEDKVEELLSKNYHLENEVARLKKLVGER:RMKQLEDKVEELLSKNYHLENEVARLKKLVGER

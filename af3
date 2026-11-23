@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# AlphaFold 3 from FASTA files - the only command you need.
+#
+#   af3 my_protein.fasta      submit predictions (results in ./af3_results/)
+#   af3 status                check progress
+#   af3 help                  everything else
+#
+# This wrapper only finds a python3 (3.6 or newer, standard library only) and
+# runs the af3fasta package next to it. It works through symlinks, so you can
+# put a link to it in ~/bin.
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+py=${AF3_PYTHON:-}
+if [ -z "$py" ]; then
+  for c in python3 /usr/bin/python3; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>/dev/null; then
+      py=$(command -v "$c"); break
+    fi
+  done
+fi
+if [ -z "$py" ]; then
+  echo "af3: needs python3 >= 3.6 (try: module load python)" >&2
+  exit 1
+fi
+export AF3_CMD="${AF3_CMD:-$0}"
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$py" -m af3fasta "$@"

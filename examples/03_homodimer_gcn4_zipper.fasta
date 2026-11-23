@@ -1,0 +1,3 @@
+; Homodimer: one record with copies=2 (or simply write the same record twice).
+>GCN4_leucine_zipper copies=2
+RMKQLEDKVEELLSKNYHLENEVARLKKLVGER

@@ -1,0 +1,7 @@
+; Zif268 (Egr1) zinc-finger domain on its DNA site, with its three zinc ions.
+; dsdna = the reverse-complement strand is added automatically (2 DNA chains).
+>EGR1_MOUSE_zinc_fingers
+ERPYACPVESCDRRFSRSDELTRHIRIHTGQKPFQCRICMRNFSRSDHLTTHIRTHTGEKPFACDICGRKFARSDERKRHTKIHLRQKD
+>dsdna|zif268_site
+AGCGTGGGCGT
+>ion|ZN copies=3
