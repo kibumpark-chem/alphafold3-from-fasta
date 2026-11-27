@@ -32,27 +32,36 @@ Words you will see:
 | job, queue | a request for computer time; the waiting line for it |
 | GPU | the graphics card AlphaFold 3 needs to predict a structure |
 | MSA | the search for related sequences that comes before the prediction; the slow step |
-| results folder | `af3_results`, created inside the folder you are in when you run `af3` |
+| results folder | where `af3` puts your results: `af3_results` in the default folder you chose during setup, or inside the folder you are in |
 
-### One-time setup (about 5 minutes)
+### One-time setup (about 10 minutes)
 
 1. **Account.** You need a FASRC cluster account and the FASRC VPN. Both are requested on the FASRC website (<https://www.rc.fas.harvard.edu>); your PI approves the account.
 2. **Open a terminal in your browser.** Turn on the VPN, go to <https://rcood.rc.fas.harvard.edu>, open the *Clusters* menu and pick the shell. A window with a text prompt opens. (If you already use SSH, log in the usual way instead.)
-3. **Install.** Paste these two lines and press Enter:
+3. **Download the program.** Paste this line and press Enter:
    ```bash
    git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
-   ~/af3/af3 setup
    ```
-   `setup` checks that the cluster has AlphaFold 3 and its databases. It then downloads **your own copy** of the AlphaFold 3 model weights (~1 GB) from Google: type `y` to accept Google's non-commercial [terms of use](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md). Each user must download their own copy; do not copy someone else's weights file.
-4. **Log out and back in** (close the shell tab and open a new one). From then on you can type just `af3`. Until then, type `~/af3/af3` instead.
+   The program is small (a few MB), so your home folder is fine for it. To put it elsewhere, for example next to your lab's data, use that folder instead of `~/af3` here and wherever this guide says `~/af3`.
+4. **Run setup with your default folder.** Use a folder in your lab's storage (ask your lab for the path). It replaces your home folder, which holds only about 100 GB: results go to `DEFAULT/af3_results` and the model weights to `DEFAULT/af3_weights`.
+   ```bash
+   ~/af3/af3 setup --default-dir /path/to/your/lab/folder
+   ```
+   (Plain `~/af3/af3 setup` asks for the folder instead. Pressing Enter there skips it; results then go into `af3_results` inside whatever folder you run `af3` from.)
+5. **Download the AlphaFold 3 weights (part of setup).** Setup then shows Google's non-commercial [terms of use](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md) and asks `Do you accept ... ? [y/N]`. Type `y` and press Enter. It downloads **your own copy** (~1 GB, a few minutes) into `DEFAULT/af3_weights`. Each user must download their own copy; do not copy someone else's weights file.
+   - Setup is finished when it prints `Ready.` If it prints `NOT READY`, the weights are missing: run the setup line again and type `y`.
+   - Already have the weights somewhere? Add `--weights /folder/with/af3.bin` to the setup line instead of downloading again.
+   - Your choices are saved in `~/.af3fasta/settings.ini`. Run `af3 setup` again any time to see or change them.
+6. **Log out and back in** (close the shell tab and open a new one). From then on you can type just `af3`. Until then, type `~/af3/af3` instead.
 
 ### Your first prediction, step by step
 
-1. **Make a folder for the project and go into it.** Each project folder gets its own results.
+1. **Make a folder for your FASTA files and go into it.**
    ```bash
    mkdir -p ~/af3_projects/my_kinase
    cd ~/af3_projects/my_kinase
    ```
+   The results go to `af3_results` in the default folder you chose during setup. To keep a project's results apart, add `--out my_kinase` to the `af3` commands below; that creates `my_kinase/` inside your results folder.
 2. **Write the FASTA file.** Put every molecule that should be **in the same model** into one file. Use a plain-text editor (Notepad, or TextEdit in plain-text mode; not Word) and save it as `my_complex.fasta`:
    ```
    >my_kinase
@@ -61,7 +70,7 @@ Words you will see:
    MKKLLVTAAALLLA...
    ```
    Upload it into the project folder with the *Files* menu of the same web page (*Home Directory* → `af3_projects` → `my_kinase` → *Upload*).
-3. **Check before you submit.** This shows what would run (size, which GPU, roughly how long) and submits nothing. If the file has a mistake, the message names the line.
+3. **Check before you submit.** This shows where the results will go, what would run (size, which GPU, roughly how long) and submits nothing. If the file has a mistake, the message names the line.
    ```bash
    af3 check my_complex.fasta
    ```
@@ -69,13 +78,12 @@ Words you will see:
    ```bash
    af3 my_complex.fasta
    ```
-5. **Check progress whenever you like**, from the same project folder:
+5. **Check progress whenever you like** (add the same `--out` if you used one):
    ```bash
-   cd ~/af3_projects/my_kinase
    af3 status
    ```
    Each prediction shows as WAITING, RUNNING, DONE or FAILED, with details. Waiting a while is normal when the cluster is busy.
-6. **Get the results.** After the email, download `af3_results/best_models/` with the *Files* menu and open the `.cif` files in ChimeraX, PyMOL or <https://molstar.org/viewer>.
+6. **Get the results.** After the email, download `best_models/` from your results folder with the *Files* menu and open the `.cif` files in ChimeraX, PyMOL or <https://molstar.org/viewer>.
 
 A prediction typically takes 30 min to 3 h from start to finish, most of it the sequence search.
 
@@ -90,14 +98,15 @@ Commands at a glance:
 | `af3 check FILE.fasta` | show what would run; submits nothing |
 | `af3 FILE.fasta` | submit one prediction (one file = one model) |
 | `af3 *.fasta` | submit every FASTA file in this folder, one prediction each |
-| `af3 status` | progress of the predictions in this folder |
+| `af3 status` | progress of your predictions (`--out NAME` for a separate project) |
 | `af3 cancel` | stop everything that is still waiting or running |
+| `af3 setup` | see or change your default folder |
 | `af3 help` | all options |
 
 ### What you get
 
 ```
-af3_results/
+af3_results/                 (your results folder; or the --out NAME folder)
   summary.csv                one row per prediction, best first (opens in Excel)
   HOW_TO_READ_RESULTS.txt    what pLDDT, pTM, ipTM and PAE mean, and their limits
   best_models/NAME.cif       top-ranked model: open in ChimeraX / PyMOL / molstar.org
@@ -155,25 +164,25 @@ Where `af3` looks for an earlier search of the same sequence:
 
 Good to know:
 - Only an **identical** sequence is reused. A tag, a mutation or different domain boundaries make it a new protein, which is searched again.
-- If an earlier batch is **still searching**, submit to the same results folder (the default `./af3_results`). The new predictions then wait for those searches instead of starting the same searches again.
+- If an earlier batch is **still searching**, submit to the same results folder (the default one, unless you used `--out`). The new predictions then wait for those searches instead of starting the same searches again.
 
 ### When something goes wrong
 
 | you see | what to do |
 |---|---|
 | `af3: command not found` | log out and back in after `setup`, or type `~/af3/af3` instead of `af3` |
-| `No AlphaFold 3 results folder at ...` | you are in a different folder. `cd` into the folder where you ran `af3` (`ls` shows `af3_results` there) |
+| `No AlphaFold 3 results folder at ...` | the results are somewhere else: add the `--out` you used, or, if you did not choose a default folder during setup, `cd` into the folder where you ran `af3` |
 | `ERROR:` about your FASTA file | the message names the file and line; fix it and run the same command again |
 | `AlphaFold 3 weights are missing` | run `af3 setup` |
-| a prediction is FAILED | `af3 status` shows the reason; the logs are in `af3_results/_pipeline/logs/`. Send the project folder's path to whoever looks after `af3` in your lab |
+| a prediction is FAILED | `af3 status` shows the reason; the logs are in `_pipeline/logs/` inside the results folder. Send the results folder's path to whoever looks after `af3` in your lab |
 | a prediction is STOPPED (time limit, cluster maintenance) | run the same `af3` command again; finished parts are kept |
-| `Disk quota exceeded` | your home folder is full (see below) |
+| `Disk quota exceeded` | the folder is full. Run `af3 setup` and choose a default folder in your lab's storage |
 
 Running the same command again is always safe: finished predictions are skipped, and queued ones are not submitted twice.
 
 ### Good habits on a shared cluster
 
-- **Space:** your home folder holds about 100 GB in total. One prediction takes roughly 0.1 GB for a small complex and 1–2 GB for a large one (around 5000 residues). For many predictions, make the project folder in your lab's storage instead; ask your lab where that is.
+- **Space:** your home folder holds about 100 GB in total. One prediction takes roughly 0.1 GB for a small complex and 2 GB for a large one (the 4800-token CCT example used 2.0 GB). Keep results in your lab's storage: `af3 setup --default-dir /lab/folder`.
 - **Sharing:** GPU time is shared within your lab. Before submitting dozens of large predictions, check with your lab.
 - **Cleaning up:** delete project folders you no longer need (*Files* menu → select → *Delete*).
 

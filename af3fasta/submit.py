@@ -13,7 +13,6 @@ Job graph for one submission:
 """
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -22,7 +21,7 @@ import time
 from collections import Counter, namedtuple
 
 from af3fasta import slurm
-from af3fasta.common import human_duration, read_env_file, read_json, write_json_atomic
+from af3fasta.common import find_weights, human_duration, read_env_file, read_json, write_json_atomic  # noqa: F401
 from af3fasta.inputs import InputError
 from af3fasta.layout import Layout
 from af3fasta.msa_reuse import MsaFinder, MsaSourceError, adopt, remember_cache
@@ -44,15 +43,6 @@ def cmd_name():
 
 
 # --------------------------------------------------------------------------- weights
-def find_weights(folder):
-    if not os.path.isdir(folder):
-        return None
-    for f in sorted(os.listdir(folder)):
-        if re.search(r'\.bin(\.zst)?(\.\d+)?$', f) and os.path.getsize(os.path.join(folder, f)) > 10 ** 8:
-            return os.path.join(folder, f)
-    return None
-
-
 def download_weights(folder, assume_yes=False):
     """Download the user's own copy of the AF3 weights from Google (after accepting the terms)."""
     print('\nAlphaFold 3 needs its model weights (~1 GB). Google provides them free for')
@@ -142,7 +132,7 @@ def classify_existing(predictions, lay, live_ids, force):
         if metrics and not force:
             if metrics.get('input_hash') == p.hash():
                 skipped.append((p, 'already finished -> {}/best_models/{}.cif'.format(
-                    os.path.relpath(lay.out), p.name)))
+                    pretty_path(lay.out), p.name)))
                 continue
             raise InputError('A finished prediction called "{}" already exists in {} but its input or settings '
                              'were different. Rename your file, use another results folder (--out), or add '
@@ -447,8 +437,9 @@ def run(cfg, args, predictions, warnings, binds):
     print('  GPU         job(s) {}'.format(', '.join(gpu_ids)))
     print('  summary     job {}{}'.format(summary_job, '' if args.no_email or cfg.mail_type.upper() == 'NONE'
                                           else '  -> you get one email when everything is done'))
-    rel = os.path.relpath(lay.out)
-    print('\nCheck progress:   {} status{}'.format(cmd_name(), '' if rel == cfg.output else ' --out ' + rel))
+    rel = pretty_path(lay.out)
+    print('\nCheck progress:   {} status{}'.format(
+        cmd_name(), '' if lay.out == cfg.results_path() else ' --out ' + shlex.quote(lay.out)))
     print('Results will be:  {}/summary.csv  and  {}/best_models/'.format(rel, rel))
     return 0
 

@@ -103,6 +103,16 @@ def write_json_atomic(path, obj):
     os.replace(tmp, path)
 
 
+def find_weights(folder):
+    """Path of the AlphaFold 3 weights file (af3.bin / af3.bin.zst) in `folder`, or None."""
+    if not folder or not os.path.isdir(folder):
+        return None
+    for f in sorted(os.listdir(folder)):
+        if re.search(r'\.bin(\.zst)?(\.\d+)?$', f) and os.path.getsize(os.path.join(folder, f)) > 10 ** 8:
+            return os.path.join(folder, f)
+    return None
+
+
 def read_env_file(path):
     """{NAME: value} from the `export NAME=value` lines of a run's env.sh."""
     import shlex

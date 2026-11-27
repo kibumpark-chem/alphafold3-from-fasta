@@ -8,11 +8,11 @@ from af3fasta import __version__
 USAGE = """\
 AlphaFold 3 from FASTA files  (v{v})          af3 = {cmd}
 
-  af3 my_protein.fasta          predict the structure(s); results go to ./af3_results/
+  af3 my_protein.fasta          predict the structure(s); results go to {results}
   af3 check my_protein.fasta    show what would happen (size, GPU, time) without submitting
   af3 status                    how far along are my predictions?
   af3 cancel                    stop everything that is still queued/running
-  af3 setup                     one-time download of your copy of the AlphaFold 3 weights
+  af3 setup                     one-time setup: your AlphaFold 3 weights and your default folder
 
 One FASTA file = one prediction; every sequence in the file is a chain of the same model.
 Give several files (or a folder) to run several predictions. Examples and the full input
@@ -22,7 +22,8 @@ MSAs are reused automatically: a sequence already searched in any results folder
 before is not searched again (`af3 check` shows "MSA: reuse" or "MSA: new search" per chain).
 
 Options for predictions:
-  --out DIR          results folder (default: ./af3_results)
+  --out DIR          results folder (default: {results}). A plain name such as
+                     --out my_project goes {where}.
   --seeds N          random seeds per prediction (default 1; 5 x more models, slower)
   --samples N        models per seed (default 5)
   --split            treat every sequence of a FASTA file as its own prediction
@@ -33,7 +34,7 @@ Options for predictions:
                      Can be given several times. Only exact sequence matches are reused.
   --email ADDRESS    where the "results ready" email goes (default: your cluster account email)
   --no-email         no email
-  --weights DIR      folder with af3.bin / af3.bin.zst (default: ~/af3_weights)
+  --weights DIR      folder with af3.bin / af3.bin.zst (default: {weights})
   --config FILE      site configuration (default: config/harvard_fasrc.ini or $AF3_CONFIG)
 """
 
@@ -68,6 +69,7 @@ def build_parser(sub):
         p.add_argument('--running-job')
     elif sub == 'setup':
         p.add_argument('--weights')
+        p.add_argument('--default-dir')
         p.add_argument('--accept-terms', action='store_true')
     return p
 
@@ -86,9 +88,12 @@ def main(argv=None):
         cfg = Config(args.config)
         cmd = os.environ.get('AF3_CMD', 'af3')
         if sub == 'help' or args.help or (sub == 'run' and not args.files):
-            print(USAGE.format(v=__version__, cmd=cmd, repo=REPO, tiers=', '.join(t.name for t in cfg.tiers)))
+            print(USAGE.format(v=__version__, cmd=cmd, repo=REPO, tiers=', '.join(t.name for t in cfg.tiers),
+                               results=cfg.results_path(), weights=cfg.weights,
+                               where='inside ' + cfg.results_base if cfg.results_base
+                               else 'inside the folder you run af3 from'))
             return 0
-        out = args.out or cfg.output
+        out = cfg.results_path(args.out)
 
         if sub in ('run', 'check'):
             from af3fasta.inputs import load_predictions
@@ -119,7 +124,7 @@ def main(argv=None):
             from af3fasta.submit import escalate
             return escalate(args.env, args.name, args.from_tier, args.running_job)
         if sub == 'setup':
-            return setup(cfg, args.accept_terms)
+            return setup(cfg, args)
     except (InputError, ConfigError, SlurmError) as e:
         print('\nERROR: {}'.format(e), file=sys.stderr)
         return 2
@@ -133,21 +138,86 @@ def main(argv=None):
     return 0
 
 
-def setup(cfg, accept_terms):
-    """Check the site config and download the user's own copy of the weights."""
+UNSET_WORDS = ('home', 'none', 'unset')
+
+
+def ask(question):
+    """input() that returns None when nobody can answer (not a terminal)."""
+    if not sys.stdin.isatty():
+        return None
+    try:
+        return input(question).strip()
+    except EOFError:
+        return None
+
+
+def check_writable(folder, what):
+    from af3fasta.inputs import InputError
+    folder = os.path.abspath(os.path.expanduser(folder))
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as e:
+        raise InputError('cannot create the {} {} ({})'.format(what, folder, e.strerror))
+    if not os.access(folder, os.W_OK | os.X_OK):
+        raise InputError('you cannot write to the {} {}'.format(what, folder))
+    return folder
+
+
+def setup(cfg, args):
+    """One-time setup: check the site, choose where results go, get the user's own weights.
+
+    Choices are saved in ~/.af3fasta/settings.ini; running setup again shows and changes them.
+    """
+    from af3fasta.config import Config, settings_file, write_settings
     from af3fasta.submit import download_weights, find_weights
     ok = True
     for what, path in (('AlphaFold 3 container', cfg.container), ('genetic databases', cfg.databases)):
         found = os.path.exists(path)
         ok &= found
         print('{:<24} {}  {}'.format(what, 'OK     ' if found else 'MISSING', path))
+
+    # 1) the default folder: used instead of the home folder for results and weights
+    default = args.default_dir
+    if default is None:
+        print('\nDefault folder for af3. It is used instead of your home folder, which is small (about 100 GB):')
+        print('results go to DEFAULT/af3_results and the weights (~1 GB) to DEFAULT/af3_weights. One prediction')
+        print('takes 0.1-2 GB, so a folder in your lab\'s storage is best (ask your lab for its path).')
+        print('  now: {}'.format(cfg.default_dir or 'none (results next to where you run af3, weights in {})'
+                                 .format(cfg.site_weights)))
+        default = ask('  Default folder (Enter = keep this, "home" = none): ')
+    if default:
+        if default.lower() in UNSET_WORDS:
+            write_settings(default_dir=None)
+        else:
+            write_settings(default_dir=check_writable(default, 'default folder'))
+
+    # 2) the user's own weights: an existing copy (--weights) is remembered; otherwise download one
+    if args.weights:
+        if not find_weights(cfg.weights):
+            from af3fasta.inputs import InputError
+            raise InputError('no af3.bin or af3.bin.zst in {}'.format(cfg.weights))
+        write_settings(weights=cfg.weights)
+    cfg = Config(cfg.path)
     w = find_weights(cfg.weights)
-    print('{:<24} {}  {}'.format('your model weights', 'OK     ' if w else 'MISSING', w or cfg.weights))
+    print('\n{:<24} {}  {}'.format('your model weights', 'OK     ' if w else 'MISSING', w or cfg.weights))
     if not w:
-        w = download_weights(cfg.weights, assume_yes=accept_terms)
+        w = download_weights(check_writable(cfg.weights, 'weights folder'), assume_yes=args.accept_terms)
+
     if not ok:
         print('\nThe container or databases are missing: ask your cluster admins, or edit {}'.format(cfg.path))
     link_command()
+    print('\nYour settings ({}):'.format(settings_file()))
+    print('  default folder  {}'.format(cfg.default_dir or 'none'))
+    print('  results go to   {}'.format(cfg.results_path()))
+    print('                  (--out NAME puts a project in {})'.format(
+        os.path.join(cfg.results_base, 'NAME') if cfg.results_base else 'NAME/ inside the folder you run af3 from'))
+    print('  weights         {}'.format(w or cfg.weights + '   <- MISSING'))
+    print('Run "af3 setup" again any time to change them.')
+    if not w:
+        print('\nNOT READY: the AlphaFold 3 weights are missing. Run "af3 setup" again in a terminal and type y to')
+        print('download them, or point to a copy you already have: af3 setup --weights /folder/with/af3.bin')
+    else:
+        print('\nReady. Next: af3 check my_complex.fasta')
     return 0 if (ok and w) else 1
 
 

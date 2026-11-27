@@ -1,44 +1,54 @@
 # Email template for wet-lab collaborators
 
-Copy, adjust the bracketed parts, and send. If the GitHub repository is private, replace the `git clone` line with the shared path (see the variant at the bottom).
+Copy, fill in the bracketed parts, and send. Put your lab's storage folder in `[lab folder]` (for example a folder under your lab's share); it becomes everyone's default folder. If the GitHub repository is private, replace the `git clone` line with the shared path (see the variant at the bottom).
 
 ---
 
-**Subject:** Running AlphaFold 3 on the Harvard cluster yourself (2 commands)
+**Subject:** Running AlphaFold 3 on the Harvard cluster yourself
 
 Hi [name],
 
-You can now run AlphaFold 3 on the FASRC cluster with a single command. Open a terminal on the cluster. The easiest way is in a web browser:
+You can now run AlphaFold 3 on the FASRC cluster yourself, with one command per prediction. No cluster experience is needed.
+
+**Open a terminal on the cluster.** The easiest way is in a web browser:
 - turn on the FASRC VPN,
 - go to https://rcood.rc.fas.harvard.edu,
 - open the shell from the "Clusters" menu.
 
-The same site's "Files" menu uploads your FASTA files.
+The same site's "Files" menu uploads your FASTA files and downloads results.
 
-**Once** (about 2 minutes; type `y` to accept Google's non-commercial terms for the model):
+**Once: install (about 10 minutes).** Paste these two lines:
 
 ```
-git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3 && ~/af3/af3 setup
+git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
+~/af3/af3 setup --default-dir [lab folder]/[your name]
 ```
+
+- The default folder is used instead of your home folder, which is small: your results go to `[lab folder]/[your name]/af3_results`.
+- Setup then downloads your own copy of the AlphaFold 3 weights (~1 GB). When it asks whether you accept Google's non-commercial terms, type `y`.
+- Setup is finished when it prints `Ready.` If it prints `NOT READY`, run the setup line again and type `y`.
+- Log out and back in afterwards; from then on you can type just `af3`.
 
 **Every time.** Put the sequences you want modelled together in one FASTA file, then run:
 
 ```
-~/af3/af3 my_complex.fasta
+af3 check my_complex.fasta     # shows what will run; submits nothing
+af3 my_complex.fasta           # submits it
 ```
 
 What happens next:
-- **Timing:** you get an email when it is done, usually within 1–3 hours. Most of that is the sequence search, which is reused if you predict the same protein again.
-- **Progress:** check it any time with `~/af3/af3 status`.
-- **Results:** everything lands in `af3_results/`:
+- **Timing:** you get an email when it is done, usually within 1–3 hours. You can close the browser meanwhile. Most of the time is the sequence search, which is reused whenever you predict the same protein again.
+- **Progress:** check it any time with `af3 status`, from any folder.
+- **Results:** everything lands in `[lab folder]/[your name]/af3_results/`:
   - `best_models/` has the model, which opens in ChimeraX or PyMOL,
   - `summary.csv` has the confidence scores,
   - `HOW_TO_READ_RESULTS.txt` explains what the scores mean.
-- **Several predictions:** give several files (`~/af3/af3 *.fasta`).
+- **A separate project:** add `--out my_project` to the commands; it gets its own folder next to `af3_results`.
+- **Several predictions:** give several files (`af3 *.fasta`).
 - **Homodimer:** add `copies=2` to the header.
 - **DNA, RNA, ligands:** start the header with `dna|`, `rna|` or `ligand|`, e.g. `>ligand|ATP`.
-- **Before submitting:** `~/af3/af3 check my_complex.fasta` shows what will be run, without running it.
 
+Step-by-step guide and troubleshooting: https://github.com/kibumpark-chem/alphafold3-from-fasta#for-wet-lab-users-no-cluster-experience-needed
 Examples: https://github.com/kibumpark-chem/alphafold3-from-fasta/tree/main/examples
 
 [Your name]
@@ -47,9 +57,10 @@ Examples: https://github.com/kibumpark-chem/alphafold3-from-fasta/tree/main/exam
 
 ### Variant without GitHub (lab members with access to the lab share)
 
-Replace the two command blocks with:
+Replace the install block with:
 
 ```
-/n/.../alphafold3-from-fasta/af3 setup               # once
-/n/.../alphafold3-from-fasta/af3 my_complex.fasta    # every time
+/n/.../alphafold3-from-fasta/af3 setup --default-dir [lab folder]/[your name]     # once
 ```
+
+and use `/n/.../alphafold3-from-fasta/af3` wherever the email says `af3` until they have logged out and back in.

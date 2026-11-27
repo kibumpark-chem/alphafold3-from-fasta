@@ -1,3 +1,4 @@
 af3_results/
 __pycache__/
 *.pyc
+test_runs/

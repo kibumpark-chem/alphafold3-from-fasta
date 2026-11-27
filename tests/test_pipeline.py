@@ -150,6 +150,54 @@ class TestPlanning(unittest.TestCase):
         self.assertLess(estimate_seconds(small, tier), estimate_seconds(big, tier))
 
 
+class TestUserSettings(unittest.TestCase):
+    """~/.af3fasta/settings.ini from `af3 setup`: results folder and weights location."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self._env = {k: os.environ.get(k) for k in ('AF3_SETTINGS', 'AF3_WEIGHTS')}
+        os.environ['AF3_SETTINGS'] = os.path.join(self.tmp, 'settings.ini')
+        os.environ.pop('AF3_WEIGHTS', None)
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_no_settings_keeps_current_folder(self):
+        cfg = Config()
+        self.assertIsNone(cfg.results_base)
+        self.assertEqual(cfg.results_path(), os.path.abspath('af3_results'))
+        self.assertEqual(cfg.weights, cfg.site_weights)
+
+    def test_default_dir_replaces_home(self):
+        from af3fasta.config import write_settings
+        lab = os.path.join(self.tmp, 'lab')
+        write_settings(default_dir=lab)
+        cfg = Config()
+        self.assertEqual(cfg.results_path(), os.path.join(lab, 'af3_results'))
+        if not os.path.isfile(os.path.join(cfg.site_weights, 'af3.bin')):  # no copy in the old place
+            self.assertEqual(cfg.weights, os.path.join(lab, 'af3_weights'))
+
+    def test_default_dir_and_weights_are_remembered(self):
+        from af3fasta.config import write_settings, read_settings
+        lab = os.path.join(self.tmp, 'lab')
+        write_settings(default_dir=lab, weights='/w')
+        cfg = Config()
+        self.assertEqual(cfg.results_path(), os.path.join(lab, 'af3_results'))
+        self.assertEqual(cfg.results_path('cct_project'), os.path.join(lab, 'cct_project'))
+        self.assertEqual(cfg.results_path('/abs/out'), '/abs/out')
+        self.assertEqual(cfg.results_path('./here'), os.path.abspath('here'))
+        self.assertEqual(cfg.weights, '/w')
+        os.environ['AF3_WEIGHTS'] = '/override'                     # --weights still wins
+        self.assertEqual(Config().weights, '/override')
+        write_settings(default_dir=None)                            # "home" in af3 setup
+        self.assertEqual(read_settings(), {'weights': '/w'})
+        self.assertIsNone(Config().results_base)
+
+
 class TestMsaReuse(unittest.TestCase):
     """Finding MSAs searched before (other results folders, --msa-from, AF3 output)."""
     PARTNER = 'MEGPLSVFGDRSTGETIRSQNVMAAASIANIVKSSLGPVGLDKMLVDDIGDVTITNDGATILKLLEVEHPAAKVLCELADLQDKEVGDGTTSVVIIAAE'
