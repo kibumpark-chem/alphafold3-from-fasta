@@ -21,13 +21,16 @@ from af3fasta.common import BEST_DIR, PIPELINE_DIR, read_json
 
 
 class Layout(object):
+    # Real paths (symlinks resolved) everywhere: Singularity/Apptainer refuse to bind a folder
+    # reached through a symlink that points outside the mount (e.g. ~/group_folder -> /n/lab/...),
+    # failing with "path escapes from parent".
     def __init__(self, out, msa_cache='auto'):
-        self.out = os.path.abspath(os.path.expanduser(out))
+        self.out = os.path.realpath(os.path.expanduser(out))
         self.pipe = os.path.join(self.out, PIPELINE_DIR)
         if msa_cache in (None, '', 'auto'):
             self.cache = os.path.join(self.pipe, 'msa_cache')
         else:
-            self.cache = os.path.abspath(os.path.expanduser(msa_cache))
+            self.cache = os.path.realpath(os.path.expanduser(msa_cache))
         self.inputs = os.path.join(self.pipe, 'inputs')
         self.runs = os.path.join(self.pipe, 'runs')
         self.state = os.path.join(self.pipe, 'state')

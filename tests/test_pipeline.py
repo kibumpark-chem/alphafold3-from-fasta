@@ -198,6 +198,57 @@ class TestUserSettings(unittest.TestCase):
         self.assertIsNone(Config().results_base)
 
 
+class TestSetupPath(unittest.TestCase):
+    """af3 setup makes ~/bin visible to non-login shells via one guarded ~/.bashrc line."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self._home = os.environ.get('HOME')
+        os.environ['HOME'] = self.tmp
+
+    def tearDown(self):
+        if self._home is None:
+            os.environ.pop('HOME', None)
+        else:
+            os.environ['HOME'] = self._home
+
+    def test_bashrc_line_added_once_and_existing_content_kept(self):
+        from af3fasta.cli import BASHRC_LINE, ensure_bin_on_path
+        rc = os.path.join(self.tmp, '.bashrc')
+        with open(rc, 'w') as f:
+            f.write('alias ll="ls -l"')                        # no trailing newline
+        self.assertEqual(ensure_bin_on_path(), rc)
+        self.assertIsNone(ensure_bin_on_path())                # second run: no change
+        text = open(rc).read()
+        self.assertTrue(text.startswith('alias ll="ls -l"\n'))
+        self.assertEqual(text.count(BASHRC_LINE), 1)
+
+
+class TestSymlinkedFolders(unittest.TestCase):
+    """A results folder reached through a symlink (e.g. ~/group_folder -> /n/lab/...) must be
+    handed to the jobs as its real path: Singularity refuses to bind it otherwise."""
+
+    def test_jobs_only_see_real_paths(self):
+        from af3fasta.common import read_env_file
+        from af3fasta.layout import Layout
+        from af3fasta.submit import write_env
+        tmp = tempfile.mkdtemp()
+        real = os.path.join(tmp, 'lab_storage')
+        os.makedirs(os.path.join(real, 'inputs'))
+        link = os.path.join(tmp, 'group_folder')
+        os.symlink(real, link)
+        lay = Layout(os.path.join(link, 'af3_results'))
+        self.assertEqual(lay.out, os.path.join(os.path.realpath(real), 'af3_results'))
+        self.assertTrue(lay.cache.startswith(lay.out))
+        lay.make_dirs()
+        env_file = os.path.join(tmp, 'env.sh')
+        write_env(env_file, Config(), lay, 'run1', 5, {os.path.join(link, 'inputs')})
+        env = read_env_file(env_file)
+        for k in ('AF3_OUT', 'AF3_CACHE', 'AF3_PIPE', 'AF3_REPO', 'AF3_CONFIG'):
+            self.assertEqual(env[k], os.path.realpath(env[k]), k)
+        self.assertEqual(env['AF3_BINDS'], os.path.join(os.path.realpath(real), 'inputs'))
+
+
 class TestMsaReuse(unittest.TestCase):
     """Finding MSAs searched before (other results folders, --msa-from, AF3 output)."""
     PARTNER = 'MEGPLSVFGDRSTGETIRSQNVMAAASIANIVKSSLGPVGLDKMLVDDIGDVTITNDGATILKLLEVEHPAAKVLCELADLQDKEVGDGTTSVVIIAAE'

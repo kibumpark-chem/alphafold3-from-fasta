@@ -217,24 +217,83 @@ def setup(cfg, args):
         print('\nNOT READY: the AlphaFold 3 weights are missing. Run "af3 setup" again in a terminal and type y to')
         print('download them, or point to a copy you already have: af3 setup --weights /folder/with/af3.bin')
     else:
-        print('\nReady. Next: af3 check my_complex.fasta')
+        from af3fasta.config import REPO
+        example = os.path.join(REPO, 'examples', '01_monomer_ubiquitin.fasta')
+        home = os.path.expanduser('~')
+        if example.startswith(home + os.sep):
+            example = '~' + example[len(home):]
+        print('\nReady. Open a new terminal, then try the first example:  af3 check {}'.format(example))
     return 0 if (ok and w) else 1
 
 
+BASHRC_MARK = '# added by af3 setup: find commands in ~/bin in every kind of terminal'
+BASHRC_LINE = 'case ":$PATH:" in *":$HOME/bin:"*) ;; *) export PATH="$HOME/bin:$PATH" ;; esac'
+
+
+def ensure_bin_on_path():
+    """Make sure every shell finds ~/bin. Returns the file changed, or None.
+
+    RHEL/Rocky add ~/bin to PATH only in ~/.bash_profile, which login shells read (ssh, the
+    OnDemand shell). Terminals in VS Code/Jupyter and srun sessions are non-login shells that
+    read only ~/.bashrc, so there `af3` would be "command not found".
+    """
+    rc = os.path.expanduser('~/.bashrc')
+    try:
+        with open(rc) as f:
+            text = f.read()
+    except OSError:
+        text = ''
+    if BASHRC_MARK in text:
+        return None
+    with open(rc, 'a') as f:
+        f.write('{}{}\n{}\n'.format('' if not text or text.endswith('\n') else '\n', BASHRC_MARK, BASHRC_LINE))
+    return rc
+
+
+def _is_af3_copy(path):
+    """True if `path` is the `af3` launcher of a copy of this program (any clone, any place)."""
+    real = os.path.realpath(path)
+    return os.path.basename(real) == 'af3' and \
+        os.path.isfile(os.path.join(os.path.dirname(real), 'af3fasta', 'cli.py'))
+
+
 def link_command():
-    """Put an `af3` link in ~/bin so users can type plain `af3` (Rocky/RHEL put ~/bin on PATH)."""
+    """Put an `af3` link in ~/bin and make sure every kind of terminal finds it."""
     from af3fasta.config import REPO
     import shutil
     target = os.path.join(REPO, 'af3')
-    found = shutil.which('af3')
-    if found and os.path.realpath(found) == os.path.realpath(target):
-        print('{:<24} {}  {}'.format('af3 command', 'OK     ', found))
-        return
     link = os.path.expanduser('~/bin/af3')
-    if os.path.lexists(link) or found:
-        print('\nTip: an "af3" command already exists ({}); keep using {}'.format(found or link, target))
+    found = shutil.which('af3')
+    changed = False
+    if os.path.lexists(link) and os.path.realpath(link) == os.path.realpath(target):
+        print('{:<24} {}  {}'.format('af3 command', 'OK     ', link))
+    elif os.path.islink(link) and (_is_af3_copy(link) or not os.path.exists(link)):
+        # a link to another (older, moved or deleted) copy of this program: point it here
+        os.remove(link)
+        os.symlink(target, link)
+        print('{:<24} {}  {} -> {}'.format('af3 command', 'UPDATED', link, target))
+        changed = True
+    elif os.path.lexists(link) or (found and os.path.realpath(found) != os.path.realpath(target)):
+        print('\nTip: another "af3" command already exists ({}); keep using {}'.format(
+            link if os.path.lexists(link) else found, target))
         return
-    os.makedirs(os.path.dirname(link), exist_ok=True)
-    os.symlink(target, link)
-    print('{:<24} {}  {} -> {}'.format('af3 command', 'CREATED', link, target))
-    print('From your next login you can simply type:  af3 my_protein.fasta')
+    else:
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        os.symlink(target, link)
+        print('{:<24} {}  {} -> {}'.format('af3 command', 'CREATED', link, target))
+        changed = True
+    shell = os.path.basename(os.environ.get('SHELL', 'bash'))
+    if shell != 'bash':
+        print('Note: your shell is {}, not bash. If "af3" is not found, add ~/bin to PATH in its startup file, '
+              'or type {}'.format(shell, target))
+    try:
+        rc = ensure_bin_on_path()
+    except OSError as e:
+        rc = None
+        print('Note: could not update ~/.bashrc ({}); if "af3" is not found, type {} instead'.format(
+            e.strerror, target))
+    if rc:
+        print('{:<24} {}  one line in {} so every terminal finds af3'.format('af3 on PATH', 'ADDED  ', rc))
+        changed = True
+    if changed:
+        print('Open a new terminal (or run: source ~/.bashrc); then you can simply type:  af3 help')

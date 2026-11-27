@@ -334,18 +334,26 @@ def read_af3_json(path, warnings):
         raise InputError('{}: only AlphaFold 3 input JSON ("dialect": "alphafold3") is supported. '
                          'For AlphaFold Server JSON, write the sequences as FASTA instead.'.format(path))
     job = copy.deepcopy(job)
-    base = os.path.dirname(os.path.abspath(path))
+    base = os.path.dirname(os.path.realpath(path))
+    dirs = {base}
+
+    def resolve(p):
+        # real path (no symlinks, so the container can see it) and bind its folder
+        full = os.path.realpath(os.path.join(base, os.path.expanduser(p)))
+        dirs.add(os.path.dirname(full))
+        return full
+
     chains = []
     for entry in job.get('sequences', []):
         (kind, body), = entry.items()
         ids = body['id'] if isinstance(body['id'], list) else [body['id']]
         label = body.get('description') or ids[0]
         for key in ('unpairedMsaPath', 'pairedMsaPath'):
-            if body.get(key) and not os.path.isabs(body[key]):
-                body[key] = os.path.join(base, body[key])
+            if body.get(key):
+                body[key] = resolve(body[key])
         for t in body.get('templates') or []:
-            if t.get('mmcifPath') and not os.path.isabs(t['mmcifPath']):
-                t['mmcifPath'] = os.path.join(base, t['mmcifPath'])
+            if t.get('mmcifPath'):
+                t['mmcifPath'] = resolve(t['mmcifPath'])
         if kind in ('protein', 'rna', 'dna'):
             seq = body['sequence']
             has_msa = 'unpairedMsa' in body or 'unpairedMsaPath' in body
@@ -375,7 +383,7 @@ def read_af3_json(path, warnings):
         raise InputError('{}: no sequences'.format(path))
     if not job.get('modelSeeds'):
         job['modelSeeds'] = [1]
-    return job, chains, base
+    return job, chains, dirs
 
 
 # --------------------------------------------------------------------------- entry point
@@ -402,8 +410,8 @@ def load_predictions(paths, seeds, samples, json_version, split=False):
     for path in collect_files(paths):
         stem = sanitise_name(os.path.splitext(os.path.basename(path))[0])
         if path.lower().endswith('.json'):
-            skeleton, chains, base = read_af3_json(path, warnings)
-            binds.add(base)
+            skeleton, chains, dirs = read_af3_json(path, warnings)
+            binds |= dirs
             name = sanitise_name(skeleton.get('name') or stem)
             skeleton['name'] = name
             predictions.append(Prediction(name, path, chains, skeleton, from_json=True))

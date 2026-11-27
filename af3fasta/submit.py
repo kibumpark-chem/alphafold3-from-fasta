@@ -236,12 +236,16 @@ def print_plan(cfg, lay, todo, skipped, jobs, msa, slurm_ok):
 
 # --------------------------------------------------------------------------- submission
 def write_env(path, cfg, lay, run_id, samples, binds):
+    """Settings file sourced by the job scripts. Every host path is a real path (no symlinks):
+    the container cannot bind a folder reached through a symlink that leaves the mount."""
     py = sys.executable or 'python3'
+    real = os.path.realpath
+    binds = {real(b) for b in binds} - {lay.out, lay.cache}
     values = [
-        ('AF3_REPO', REPO), ('AF3_CONFIG', cfg.path), ('AF3_OUT', lay.out), ('AF3_PIPE', lay.pipe),
-        ('AF3_CACHE', lay.cache), ('AF3_RUN_ID', run_id), ('AF3_CONTAINER', cfg.container),
+        ('AF3_REPO', real(REPO)), ('AF3_CONFIG', real(cfg.path)), ('AF3_OUT', lay.out), ('AF3_PIPE', lay.pipe),
+        ('AF3_CACHE', lay.cache), ('AF3_RUN_ID', run_id), ('AF3_CONTAINER', real(cfg.container)),
         ('AF3_RUNTIME', cfg.runtime), ('AF3_RUN_ALPHAFOLD', cfg.run_alphafold),
-        ('AF3_DATABASES', cfg.databases), ('AF3_WEIGHTS', cfg.weights), ('AF3_SAMPLES', str(samples)),
+        ('AF3_DATABASES', real(cfg.databases)), ('AF3_WEIGHTS', real(cfg.weights)), ('AF3_SAMPLES', str(samples)),
         ('AF3_BINDS', ','.join(sorted(binds))), ('AF3_HOST_PYTHON', py),
     ]
     with open(path, 'w') as f:
@@ -294,7 +298,7 @@ def submit(cfg, lay, todo, jobs, msa, binds, args):
     run_dir = os.path.join(lay.runs, run_id)
     os.makedirs(run_dir)
     env_file = os.path.join(run_dir, 'env.sh')
-    write_env(env_file, cfg, lay, run_id, args.samples, binds - {lay.out, lay.cache})
+    write_env(env_file, cfg, lay, run_id, args.samples, binds)
 
     # Old output (replaced with --force, or left by a failed run) is moved aside, never deleted.
     for p in todo:
@@ -439,7 +443,7 @@ def run(cfg, args, predictions, warnings, binds):
                                           else '  -> you get one email when everything is done'))
     rel = pretty_path(lay.out)
     print('\nCheck progress:   {} status{}'.format(
-        cmd_name(), '' if lay.out == cfg.results_path() else ' --out ' + shlex.quote(lay.out)))
+        cmd_name(), '' if lay.out == os.path.realpath(cfg.results_path()) else ' --out ' + shlex.quote(lay.out)))
     print('Results will be:  {}/summary.csv  and  {}/best_models/'.format(rel, rel))
     return 0
 

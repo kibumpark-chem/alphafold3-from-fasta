@@ -27,7 +27,14 @@ git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
 - The default folder is used instead of your home folder, which is small: your results go to `[lab folder]/[your name]/af3_results`.
 - Setup then downloads your own copy of the AlphaFold 3 weights (~1 GB). When it asks whether you accept Google's non-commercial terms, type `y`.
 - Setup is finished when it prints `Ready.` If it prints `NOT READY`, run the setup line again and type `y`.
-- Log out and back in afterwards; from then on you can type just `af3`.
+- Open a new terminal afterwards; from then on you can type just `af3`.
+
+**First try (about 30–60 min):** predict the example protein that comes with the program:
+
+```
+af3 check ~/af3/examples/01_monomer_ubiquitin.fasta     # shows what will run; submits nothing
+af3 ~/af3/examples/01_monomer_ubiquitin.fasta           # submits it
+```
 
 **Every time.** Put the sequences you want modelled together in one FASTA file, then run:
 
