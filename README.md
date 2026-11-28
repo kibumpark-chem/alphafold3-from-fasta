@@ -33,13 +33,14 @@ Built and tested on Harvard FASRC (Cannon). On another Slurm cluster, one config
 
 The cluster is a large group of shared computers in a data centre. You reach it over the internet and type commands into a **terminal**. You do not run programs there the way you do on your laptop. Instead you send a request for computer time, called a **job**. The job waits in a **queue** until a computer is free, then runs by itself. `af3` writes and sends these jobs for you.
 
-While the jobs run you can close your browser or turn off your laptop; they keep going. You get one email at the end.
+While the jobs run you can log out (`exit`), close the terminal or turn off your laptop; they keep going. You get one email at the end.
 
 Words you will see:
 
 | word | meaning |
 |---|---|
-| terminal (shell) | the window where you type commands. Type a command, then press Enter |
+| terminal (shell) | the window where you type commands. Type a command, then press Enter. Your own computer has one built in |
+| SSH | the way your terminal logs in to the cluster: `ssh` + your username + the cluster's address |
 | path | the address of a file or folder, e.g. `/n/holylabs/LABS/my_lab/Users/me/af3`. `~` is short for your home folder |
 | home folder | your personal folder on the cluster. It is small (about 100 GB) |
 | default folder | a bigger folder, usually in your lab's storage, that `af3` uses instead of your home folder. You choose it once during setup |
@@ -50,15 +51,29 @@ Words you will see:
 
 ### 2. Before you start
 
-- [ ] **A FASRC cluster account and the FASRC VPN.** Both are requested on the FASRC website (<https://www.rc.fas.harvard.edu>); your PI approves the account. This can take a few days, so do it first.
+- [ ] **A FASRC cluster account** with cluster access, requested on the FASRC website (<https://www.rc.fas.harvard.edu>); your PI approves it. This can take a few days, so do it first. You need three things from it:
+  - your **FASRC username** (e.g. `jharvard`; not your email address and not your HarvardKey),
+  - your **FASRC password**, set with the link in your account email,
+  - the **OpenAuth two-factor code** set up on your phone (Google Authenticator, Duo or a similar app). This is FASRC's own code, not your HarvardKey two-factor.
 - [ ] **The path of your lab's storage folder.** Ask your PI or a labmate. A personal subfolder there (for example `/n/holylabs/LABS/my_lab/Users/me/af3`) becomes your default folder.
 - [ ] **About 15 minutes** for the setup below.
 
 ### 3. One-time setup (about 15 minutes)
 
-1. **Open a terminal in your browser.** Turn on the VPN, go to <https://rcood.rc.fas.harvard.edu> and log in. Open the *Clusters* menu and pick the shell. A window with a text prompt opens. (If you already use SSH, log in the usual way instead.)
+1. **Log in to the cluster from your own computer's terminal.**
+   - **Open a terminal.** Mac: *Applications* → *Utilities* → *Terminal*. Windows 10 or 11: open the Start menu, type `Terminal` (or `PowerShell`) and open it. Linux: open the Terminal app.
+   - **Connect.** Type this, with your FASRC username instead of `USERNAME`, and press Enter:
+     ```bash
+     ssh USERNAME@login.rc.fas.harvard.edu
+     ```
+   - The very first time, it asks `Are you sure you want to continue connecting (yes/no)?`. Type `yes` and press Enter.
+   - Type your FASRC **password** and press Enter. Nothing appears on the screen while you type it; that is normal.
+   - At `Verification code:`, type the current 6-digit **OpenAuth** code from your phone and press Enter. If you mistyped and are asked again, wait for a new code; the same code cannot be used twice.
+   - You are in when the prompt shows the cluster's name, such as `[USERNAME@holylogin05 ~]$`. Every command from here on is typed into this window. No VPN is needed for this.
 
-   To paste into this window: if Ctrl+V does not work, try Ctrl+Shift+V, or right-click and choose *Paste* (on a Mac, Cmd+V).
+   To paste into the terminal: Cmd+V on a Mac; Ctrl+V or a right-click in Windows Terminal (in some terminals Ctrl+Shift+V). To leave the cluster, type `exit`.
+
+   *No terminal, or prefer the browser?* Turn on the FASRC VPN, go to <https://rcood.rc.fas.harvard.edu> (Open OnDemand), log in, open the *Clusters* menu and pick the shell. Everything below works the same there.
 2. **Download the program.** Paste this line and press Enter:
    ```bash
    git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
@@ -72,7 +87,7 @@ Words you will see:
 4. **Download the AlphaFold 3 weights** (setup does this next). It shows Google's non-commercial [terms of use](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md) and asks `Do you accept these terms ... ? [y/N]`. Type `y` and press Enter. It then downloads **your own copy** (~1 GB, a few minutes). Each user must download their own copy; do not copy someone else's weights file.
 5. **Let setup create the `af3` command.** Setup puts an `af3` shortcut in `~/bin` and, if your terminal does not already look there, adds one line to the file `~/.bashrc` so that every terminal finds it. You do not need to do anything; it prints `af3 on PATH ADDED` when it adds the line.
 6. **Check that it says `Ready.`** at the end. If it says `NOT READY`, the weights are missing: run the setup line again and type `y`.
-7. **Open a new terminal** (close the shell tab and open a new one), then type:
+7. **Log in again** (type `exit`, then the same `ssh` line), then type:
    ```bash
    af3 help
    ```
@@ -115,7 +130,7 @@ The program comes with example files in `~/af3/examples/`. The first one is ubiq
    ```bash
    af3 ~/af3/examples/01_monomer_ubiquitin.fasta
    ```
-   It prints the job numbers and returns to the prompt within seconds. You can now close the browser.
+   It prints the job numbers and returns to the prompt within seconds. You can now log out (`exit`); the jobs keep running.
 4. **Check progress whenever you like:**
    ```bash
    af3 status
@@ -140,11 +155,16 @@ The program comes with example files in `~/af3/examples/`. The first one is ubiq
    MKKLLVTAAALLLA...
    ```
    One file = one prediction = one model. The file name becomes the prediction's name.
-2. **Make a folder for your input files and upload the file there.**
+2. **Copy the file to the cluster.** First make a folder for it, in your cluster terminal:
    ```bash
    mkdir -p ~/af3_inputs
    ```
-   Then open the *Files* menu of the same web page, go to *Home Directory* → `af3_inputs`, and click *Upload*.
+   Then open a **second terminal on your own computer** (not logged in to the cluster), go to the folder with the file, and copy it. It asks for your password and a verification code again:
+   ```bash
+   cd Desktop          # or wherever my_complex.fasta is
+   scp my_complex.fasta USERNAME@login.rc.fas.harvard.edu:~/af3_inputs/
+   ```
+   (In Open OnDemand instead: *Files* menu → *Home Directory* → `af3_inputs` → *Upload*.)
 3. **Go into that folder, check, then submit:**
    ```bash
    cd ~/af3_inputs
@@ -205,7 +225,13 @@ af3_results/
   NAME/...                   the complete AlphaFold 3 output (all 5 models)
 ```
 
-**To download files to your computer:** open the *Files* menu, click *Go To…* and paste the path of your results folder, select the files or folders, and click *Download*. You can also read `report.txt` directly in the terminal: `cat DEFAULT/af3_results/NAME/report.txt`.
+**To copy results to your computer:** in a terminal on your **own computer** (not logged in to the cluster), copy the folder you want with `scp -r`. Use your results folder's path, as shown by `af3 status`; it asks for your password and a verification code:
+```bash
+scp -r USERNAME@login.rc.fas.harvard.edu:/n/holylabs/LABS/my_lab/Users/me/af3/af3_results/best_models .
+```
+This puts a `best_models` folder into the folder your terminal is in (your home folder on a fresh Mac or Windows terminal). In Open OnDemand instead: *Files* menu → *Go To…* → paste the path → select → *Download*.
+
+You can also read a report directly in the cluster terminal: `cat DEFAULT/af3_results/NAME/report.txt`.
 
 What the scores mean (rules of thumb from the AlphaFold 3 documentation):
 - **pLDDT** (0–100, per residue): above 90 very high, 70–90 confident, 50–70 low, below 50 usually a disordered region. ChimeraX colours a model by it with `color bfactor palette alphafold`.
@@ -255,7 +281,7 @@ Good to know:
 
 | you see | what to do |
 |---|---|
-| `af3: command not found` | **Open a new terminal**, or run `source ~/.bashrc`. Setup adds `~/bin` (where the `af3` shortcut lives) to your PATH, the list of folders the terminal searches for commands, but only terminals opened afterwards see it. Still not found: run `~/af3/af3 setup` once more; it re-creates the shortcut and the PATH line. Meanwhile, type `~/af3/af3` instead of `af3`. |
+| `af3: command not found` | **Log in again** (`exit`, then `ssh` again), or run `source ~/.bashrc`. Setup adds `~/bin` (where the `af3` shortcut lives) to your PATH, the list of folders the terminal searches for commands, but only sessions started afterwards see it. Still not found: run `~/af3/af3 setup` once more; it re-creates the shortcut and the PATH line. Meanwhile, type `~/af3/af3` instead of `af3`. |
 | `af3: command not found`, and setup says your shell is not bash | your terminal uses another shell (e.g. zsh). Add `export PATH="$HOME/bin:$PATH"` to its startup file (`~/.zshrc` for zsh), or type `~/af3/af3` |
 | setup says `another "af3" command already exists` | some other program called `af3` is already installed. Use `~/af3/af3` instead of `af3` |
 | `NOT READY` at the end of setup | the weights are missing: run setup again and type `y`, or add `--weights /folder/with/af3.bin` |
@@ -263,6 +289,8 @@ Good to know:
 | `ERROR:` about your FASTA file | the message names the file and line; fix it and run the same command again |
 | a prediction is FAILED | `af3 status` shows the reason; the logs are in `_pipeline/logs/` inside the results folder. Send the results folder's path to whoever looks after `af3` in your lab |
 | a prediction is STOPPED | the job ran out of time or the cluster had maintenance. Run the same `af3` command again; finished parts are kept |
+| `ssh` asks for the password again and again | the password or the verification code was wrong; wait for a new code. If it never works, your account may not have cluster access yet (FASRC: "You will simply be asked for your password over and over"); contact FASRC |
+| `ssh: Could not resolve hostname` or the connection times out | check the address (`login.rc.fas.harvard.edu`) and your internet connection |
 | `Disk quota exceeded` | the folder is full. Delete old results, or run `af3 setup` and choose a default folder with more space |
 
 Running the same command again is always safe: finished predictions are skipped, and queued ones are not submitted twice.
@@ -272,7 +300,8 @@ Running the same command again is always safe: finished predictions are skipped,
 - **Space:** your home folder holds about 100 GB in total. One prediction takes roughly 0.1 GB for a small complex and 2 GB for a large one (the 4800-amino-acid CCT example used 2.0 GB). Keep results in your lab's storage with `af3 setup --default-dir`.
 - **Sharing:** GPU time is shared within your lab. Before submitting dozens of large predictions, check with your lab.
 - **Check first:** run `af3 check` before every submission. It costs nothing and catches mistakes.
-- **Cleaning up:** delete results you no longer need (*Files* menu → select → *Delete*).
+- **Login nodes are for small tasks:** `af3` itself takes a second there; never run heavy programs on them (FASRC limits each login session to 1 core and 8 GB).
+- **Cleaning up:** delete results you no longer need, e.g. `rm -r DEFAULT/NAME` (there is no undo), or in Open OnDemand: *Files* menu → select → *Delete*.
 
 ### 11. Commands at a glance
 

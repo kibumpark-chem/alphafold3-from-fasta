@@ -10,12 +10,13 @@ Hi [name],
 
 You can now run AlphaFold 3 on the FASRC cluster yourself, with one command per prediction. No cluster experience is needed.
 
-**Open a terminal on the cluster.** The easiest way is in a web browser:
-- turn on the FASRC VPN,
-- go to https://rcood.rc.fas.harvard.edu,
-- open the shell from the "Clusters" menu.
+**Log in to the cluster.** Open the terminal on your own computer (Mac: Applications → Utilities → Terminal; Windows 10/11: Start menu → "Terminal") and type, with your FASRC username:
 
-The same site's "Files" menu uploads your FASTA files and downloads results.
+```
+ssh USERNAME@login.rc.fas.harvard.edu
+```
+
+Enter your FASRC password (nothing shows while you type) and then the 6-digit OpenAuth code from your phone. No VPN is needed. (Prefer the browser? Turn on the FASRC VPN, go to https://rcood.rc.fas.harvard.edu and open the shell from the "Clusters" menu; its "Files" menu uploads and downloads files.)
 
 **Once: install (about 10 minutes).** Paste these two lines:
 
@@ -27,7 +28,7 @@ git clone https://github.com/kibumpark-chem/alphafold3-from-fasta ~/af3
 - The default folder is used instead of your home folder, which is small: your results go to `[lab folder]/[your name]/af3_results`.
 - Setup then downloads your own copy of the AlphaFold 3 weights (~1 GB). When it asks whether you accept Google's non-commercial terms, type `y`.
 - Setup is finished when it prints `Ready.` If it prints `NOT READY`, run the setup line again and type `y`.
-- Open a new terminal afterwards; from then on you can type just `af3`.
+- Log out (`exit`) and log in again afterwards; from then on you can type just `af3`.
 
 **First try (about 30–60 min):** predict the example protein that comes with the program:
 
